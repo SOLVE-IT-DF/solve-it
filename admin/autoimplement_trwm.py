@@ -181,13 +181,93 @@ def _issue_form_field(issue_body, label):
     return "" if value == "_No response_" else value
 
 
-def parse_parent_technique_from_issue(issue_body):
+# A revised submission records which comment the preview was rebuilt from.
+# The same marker is written by apply_trwm_revision.py.
+SOURCE_RE = re.compile(r'<!-- TRWM_SOURCE: comment (\d+) revision (\d+) -->')
+# A TRWM Helper export is posted under one of these headings. "TRWM revision"
+# is what a revision comment uses; "TRWM submission" is the convert-to-TRWM
+# heading. The JSON is the first fenced block after the heading.
+EXPORT_HEADING_RE = re.compile(
+    r'^###[ \t]+TRWM (?:revision|submission)[ \t]*$',
+    re.MULTILINE | re.IGNORECASE,
+)
+EXPORT_FENCE_RE = re.compile(
+    r'^```[ \t]*(?:json)?[ \t]*\n(.*?)\n```[ \t]*$',
+    re.DOTALL | re.MULTILINE,
+)
+
+
+def _parent_id_from_export_data(data):
+    """The first real parent technique ID in a TRWM export, or None.
+
+    A temp ID is ignored. The Helper leaves ``parent_technique`` empty, or
+    set to a temp ID, when the parent has not been allocated an ID yet.
+    """
+    techniques = data.get("techniques", {}) if isinstance(data, dict) else {}
+    if isinstance(techniques, dict):
+        for technique in techniques.values():
+            if not isinstance(technique, dict):
+                continue
+            value = (technique.get("parent_technique") or "").strip().upper()
+            if TECHNIQUE_ID_RE.match(value):
+                return value
+    return None
+
+
+def _parent_id_from_issue_export(issue_body):
+    """Parent technique from the Helper export in the original issue body."""
+    export = _issue_form_field(issue_body, "TRWM Helper JSON export")
+    fenced = re.search(r'```(?:json)?\s*\n(.*?)```', export, re.DOTALL)
+    if fenced:
+        export = fenced.group(1)
+    try:
+        data = json.loads(export) if export else {}
+    except json.JSONDecodeError:
+        return None
+    return _parent_id_from_export_data(data)
+
+
+def _revision_export(comments, preview_body):
+    """The export named by the preview's TRWM_SOURCE marker.
+
+    Returns ``("absent", None)`` when the preview names no revision,
+    ``("ok", data)`` when that comment holds a readable export, and
+    ``("unreadable", None)`` when the marker is present but the comment
+    or its JSON cannot be read.
+    """
+    match = SOURCE_RE.search(preview_body or "")
+    if not match:
+        return "absent", None
+    comment_id = match.group(1)
+    source = next(
+        (comment for comment in comments or []
+         if str(comment.get("id")) == comment_id),
+        None,
+    )
+    if source is None:
+        return "unreadable", None
+    body = (source.get("body") or "").replace("\r\n", "\n")
+    heading = EXPORT_HEADING_RE.search(body)
+    fence = EXPORT_FENCE_RE.search(body, heading.end()) if heading else None
+    if fence is None:
+        return "unreadable", None
+    try:
+        data = json.loads(fence.group(1))
+    except json.JSONDecodeError:
+        return "unreadable", None
+    if not isinstance(data, dict):
+        return "unreadable", None
+    return "ok", data
+
+
+def parse_parent_technique_from_issue(issue_body, comments=None, preview_body=None):
     """Extract the parent technique ID for a subtechnique submission.
 
-    Reads the form's "Parent technique (optional)" field first. Falls back
-    to the ``parent_technique`` of the technique in the Helper JSON export,
-    used only when it is a real ID (the Helper leaves it empty when the
-    parent has not been allocated an ID yet).
+    Reads the form's "Parent technique (optional)" field first. When that
+    field is empty, a revised export named by the preview's ``TRWM_SOURCE``
+    marker is used if there is one, and the Helper export in the issue body
+    otherwise. Only a real ID counts: the Helper leaves ``parent_technique``
+    empty when the parent has not been allocated an ID yet.
 
     Returns (parent_id_or_None, warning_or_None).
     """
@@ -199,23 +279,15 @@ def parse_parent_technique_from_issue(issue_body):
         return None, (f"Parent technique `{raw}` is not a valid technique ID — "
                       f"ignored; the technique was placed under its objective")
 
-    export = _issue_form_field(issue_body, "TRWM Helper JSON export")
-    fenced = re.search(r'```(?:json)?\s*\n(.*?)```', export, re.DOTALL)
-    if fenced:
-        export = fenced.group(1)
-    try:
-        data = json.loads(export) if export else {}
-    except json.JSONDecodeError:
-        return None, None
-    techniques = data.get("techniques", {}) if isinstance(data, dict) else {}
-    if isinstance(techniques, dict):
-        for technique in techniques.values():
-            if not isinstance(technique, dict):
-                continue
-            value = (technique.get("parent_technique") or "").strip().upper()
-            if TECHNIQUE_ID_RE.match(value):
-                return value, None
-    return None, None
+    status, data = _revision_export(comments, preview_body)
+    if status == "ok":
+        return _parent_id_from_export_data(data), None
+    if status == "unreadable":
+        comment_id = SOURCE_RE.search(preview_body).group(1)
+        return _parent_id_from_issue_export(issue_body), (
+            f"TRWM_SOURCE names comment {comment_id}, which could not be read "
+            f"— used the parent technique from the original submission")
+    return _parent_id_from_issue_export(issue_body), None
 
 
 def update_parent_subtechniques(project_root, parent_id, subtechnique_id):
@@ -511,7 +583,8 @@ def main():
         parent_id = value if TECHNIQUE_ID_RE.match(value) else None
         parent_warning = None
     else:
-        parent_id, parent_warning = parse_parent_technique_from_issue(issue["body"])
+        parent_id, parent_warning = parse_parent_technique_from_issue(
+            issue["body"], comments, assigned_comment.get("body", ""))
     if parent_warning:
         print(f"Warning: {parent_warning}", file=sys.stderr)
     if parent_id and is_update:

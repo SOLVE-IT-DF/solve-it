@@ -25,6 +25,10 @@ that renumbers every later version. This comment and the markers are HTML
 comments, so they do not appear on the website's changelog page.
 -->
 
+### TRWM implementation follows a revised parent technique (2026-11-29)
+
+When a TRWM submission is implemented, an empty "Parent technique (optional)" field used to fall back to `parent_technique` in the original issue. A later revision can change that parent, and the preview already showed the revised one, so the technique could be filed under the wrong parent or listed under its objective. Implementation now reads the export from the comment named by the preview's `TRWM_SOURCE` marker, and reads the issue body only when there is no revision. The form field still takes precedence.
+
 ### RDF export can fail instead of leaving out type declarations (2026-11-22)
 
 The RDF export looks up whether each technique input or output term is a class or a property by downloading the CASE, UCO, SOLVE-IT and projectvic ontology modules. If a download failed, the export logged a warning and wrote the knowledge base without the declarations for the terms it could not resolve, and the build still reported success. `generate_rdf_from_kb.py` now accepts `--require-term-types`, which stops with an error when the lookup cannot be loaded or any term has no type. Without the option the behaviour is unchanged, so a run offline still produces output. The ontology repository's hourly build uses the option.

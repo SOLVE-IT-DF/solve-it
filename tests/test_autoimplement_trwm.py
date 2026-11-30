@@ -46,6 +46,86 @@ class TestParseParentTechnique(unittest.TestCase):
         self.assertIn("not a valid technique ID", warning)
 
 
+def revision_thread(original_parent, revised_parent, comment_id=55):
+    """An original issue body plus the revision comment and preview that names it."""
+    export = {
+        "techniques": {"DFT-temp-0001": {"name": "T", "parent_technique": revised_parent}},
+        "weaknesses": {},
+        "mitigations": {},
+    }
+    comment = {
+        "id": comment_id,
+        "body": (
+            "### TRWM revision\n\n```json\n"
+            f"{json.dumps(export, indent=2)}\n```\n"
+        ),
+    }
+    preview = (
+        "<!-- TRWM_PREVIEW -->\n"
+        f"<!-- TRWM_SOURCE: comment {comment_id} revision 2 -->\n"
+        "Your TRWM submission has been assigned IDs. "
+        "Here are the updated JSON blocks:\n"
+    )
+    return issue_body(export_parent=original_parent), [comment], preview
+
+
+class TestRevisedParentTechnique(unittest.TestCase):
+
+    def test_revision_parent_overrides_original_export(self):
+        body, comments, preview = revision_thread("DFT-1049", "DFT-1071")
+        self.assertEqual(
+            mod.parse_parent_technique_from_issue(body, comments, preview),
+            ("DFT-1071", None))
+
+    def test_form_field_beats_revision(self):
+        body, comments, preview = revision_thread("DFT-1049", "DFT-1071")
+        body = body.replace(
+            "### Parent technique (optional)\n\n_No response_\n",
+            "### Parent technique (optional)\n\nDFT-1205\n",
+            1,
+        )
+        self.assertEqual(
+            mod.parse_parent_technique_from_issue(body, comments, preview),
+            ("DFT-1205", None))
+
+    def test_revision_clears_parent(self):
+        body, comments, preview = revision_thread("DFT-1049", "")
+        self.assertEqual(
+            mod.parse_parent_technique_from_issue(body, comments, preview),
+            (None, None))
+
+    def test_revision_temp_id_does_not_fall_back_to_original(self):
+        body, comments, preview = revision_thread("DFT-1049", "DFT-temp-0003")
+        self.assertEqual(
+            mod.parse_parent_technique_from_issue(body, comments, preview),
+            (None, None))
+
+    def test_no_source_marker_uses_original_export(self):
+        body, comments, _preview = revision_thread("DFT-1049", "DFT-1071")
+        preview = "<!-- TRWM_PREVIEW -->\nThanks for your TRWM submission!\n"
+        self.assertEqual(
+            mod.parse_parent_technique_from_issue(body, comments, preview),
+            ("DFT-1049", None))
+
+    def test_missing_source_comment_warns_and_uses_original(self):
+        body, comments, preview = revision_thread("DFT-1049", "DFT-1071", comment_id=55)
+        preview = preview.replace("comment 55", "comment 99")
+        parent, warning = mod.parse_parent_technique_from_issue(body, comments, preview)
+        self.assertEqual(parent, "DFT-1049")
+        self.assertIn("comment 99", warning)
+
+    def test_invalid_form_value_ignores_revision(self):
+        body, comments, preview = revision_thread("DFT-1049", "DFT-1071")
+        body = body.replace(
+            "### Parent technique (optional)\n\n_No response_\n",
+            "### Parent technique (optional)\n\nthe decode one\n",
+            1,
+        )
+        parent, warning = mod.parse_parent_technique_from_issue(body, comments, preview)
+        self.assertIsNone(parent)
+        self.assertIn("not a valid technique ID", warning)
+
+
 class TestUpdateParentSubtechniques(unittest.TestCase):
 
     def setUp(self):

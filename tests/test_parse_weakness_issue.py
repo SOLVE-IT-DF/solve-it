@@ -35,6 +35,21 @@ class TestParseWeaknessClasses(unittest.TestCase):
         self.assertEqual(valid, ["ASTM_INCOMP", "ASTM_MISINT"])
         self.assertEqual(invalid, [])
 
+    def test_parse_space_separated_on_one_line(self):
+        valid, invalid = parse_categories("ASTM_INAC_ALT ASTM_INCOMP")
+        self.assertEqual(valid, ["ASTM_INAC_ALT", "ASTM_INCOMP"])
+        self.assertEqual(invalid, [])
+
+    def test_parse_comma_separated_on_one_line(self):
+        valid, invalid = parse_categories("ASTM_INAC_ALT, ASTM_INAC_COR,ASTM_INCOMP")
+        self.assertEqual(valid, ["ASTM_INAC_ALT", "ASTM_INAC_COR", "ASTM_INCOMP"])
+        self.assertEqual(invalid, [])
+
+    def test_parse_mixed_separators_reports_invalid(self):
+        valid, invalid = parse_categories("ASTM_MISINT ASTM_BOGUS\nASTM_INCOMP")
+        self.assertEqual(valid, ["ASTM_MISINT", "ASTM_INCOMP"])
+        self.assertEqual(invalid, ["ASTM_BOGUS"])
+
 
 def _make_fields(classes_text="", name="Test weakness", description=""):
     return {

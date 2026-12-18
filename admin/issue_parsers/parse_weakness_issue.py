@@ -9,6 +9,7 @@ Usage:
     python3 admin/parse_weakness_issue.py --issue-body-file issue_body.md
 """
 
+import re
 import argparse
 import json
 import os
@@ -22,7 +23,10 @@ from solve_it_library.models import VALID_WEAKNESS_CLASSES
 
 
 def parse_categories(raw_text):
-    """Parse category codes from a textarea field (one code per line).
+    """Parse category codes from a textarea field.
+
+    The form asks for one code per line, but codes separated by spaces or
+    commas on one line are accepted too: no valid code contains either.
 
     Returns (valid_categories, invalid_entries) where:
     - valid_categories is a list of valid ASTM_* codes
@@ -30,8 +34,7 @@ def parse_categories(raw_text):
     """
     classes = []
     invalid = []
-    for line in raw_text.split('\n'):
-        code = line.strip()
+    for code in re.split(r'[\s,]+', raw_text):
         if not code:
             continue
         if code in VALID_WEAKNESS_CLASSES:

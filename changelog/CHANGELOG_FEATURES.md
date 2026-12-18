@@ -25,6 +25,10 @@ that renumbers every later version. This comment and the markers are HTML
 comments, so they do not appear on the website's changelog page.
 -->
 
+### Weakness classes separated by spaces or commas (2026-12-18)
+
+The new and update weakness issue forms now accept weakness class codes separated by spaces or commas on one line, as well as one per line. Previously a line such as `ASTM_INAC_ALT ASTM_INCOMP` was rejected as an unrecognised class.
+
 ### Converting existing issues to TRWM submissions (2026-11-19)
 
 An issue that was not opened with the TRWM submission form, such as an early placeholder technique issue, can now take a TRWM Helper export as a comment and be turned into a TRWM submission with the `trwm-convert` label, keeping its number and discussion. The objective is taken from the export when the issue has no TRWM form.

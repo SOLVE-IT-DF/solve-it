@@ -44,6 +44,17 @@ class TestApplyUpdates(unittest.TestCase):
         updated, _, _, _ = apply_updates(current, fields)
         self.assertEqual(updated["categories"], ["ASTM_MISINT", "ASTM_INAC_EX"])
 
+    def test_replace_categories_space_separated(self):
+        fields = {
+            "New weakness name": "_No response_",
+            "Categories": "ASTM_MISINT ASTM_INAC_EX",
+            "Mitigation IDs": "_No response_",
+            "References": "_No response_",
+        }
+        current = copy.deepcopy(SAMPLE_WEAKNESS)
+        updated, _, _, _ = apply_updates(current, fields)
+        self.assertEqual(updated["categories"], ["ASTM_MISINT", "ASTM_INAC_EX"])
+
     def test_clear_categories(self):
         """Empty textarea (but not _No response_) should clear the list."""
         fields = {
